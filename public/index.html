@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新聞 → 宏觀傳導圖</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2128; --border:#30363d;
+    --text:#e6edf3; --dim:#8b949e; --accent:#58a6ff; --green:#3fb950;
+    --red:#f85149; --amber:#d29922; --purple:#bc8cff;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+    font-size:15px;line-height:1.6}
+  a{color:var(--accent);text-decoration:none}
+  header{border-bottom:1px solid var(--border);padding:20px 24px;
+    background:linear-gradient(180deg,#161b22,#0d1117)}
+  h1{margin:0 0 6px;font-size:20px;font-weight:600;letter-spacing:.02em}
+  .sub{color:var(--dim);font-size:13px}
+  .badge{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid var(--border);
+    font-family:var(--mono);font-size:11px;color:var(--dim);margin-right:6px}
+  main{max-width:1080px;margin:0 auto;padding:24px}
+  .notice{border:1px solid var(--amber);background:rgba(210,153,34,.08);
+    border-radius:8px;padding:12px 14px;margin-bottom:22px;font-size:13px;color:#e3c07a}
+  .notice b{color:var(--amber)}
+  h2{font-size:15px;font-weight:600;margin:28px 0 12px;padding-bottom:6px;
+    border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
+  h2 .count{font-family:var(--mono);font-size:11px;color:var(--dim);font-weight:400}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:8px;
+    padding:14px 16px;margin-bottom:12px}
+  .card:hover{border-color:#58a6ff44}
+  .card .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+    font-family:var(--mono);font-size:11px;color:var(--dim);margin-bottom:6px}
+  .src{padding:1px 6px;border-radius:4px;background:var(--panel2);border:1px solid var(--border)}
+  .txt{font-size:14px;color:var(--text);word-break:break-word}
+  .scen{display:inline-flex;align-items:center;gap:6px;margin-top:10px;
+    padding:3px 9px;border-radius:6px;font-size:12px;cursor:pointer;
+    border:1px solid var(--purple);color:var(--purple);background:rgba(188,140,255,.08);
+    font-family:var(--mono)}
+  .scen:hover{background:rgba(188,140,255,.18)}
+  .scen .s{color:var(--dim);font-size:10px}
+  .hits{font-family:var(--mono);font-size:10px;color:var(--dim);margin-top:4px}
+  .chain{margin:8px 0 0;padding:0;list-style:none;border-left:2px solid var(--border);
+    padding-left:12px}
+  .chain li{font-size:12px;color:var(--dim);padding:2px 0}
+  .chain .w{font-family:var(--mono);font-size:10px;color:#484f58;margin-right:6px}
+  .chain .cond{color:#8b949e;font-size:11px;display:block;margin-top:1px;padding-left:10px;
+    border-left:1px solid #30363d44}
+  .chain .ref{font-family:var(--mono);font-size:10px;color:#484f58}
+  .arrow-up{color:var(--green)}
+  .arrow-down{color:var(--red)}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;
+    align-items:flex-start;justify-content:center;overflow-y:auto;padding:40px 16px;z-index:10}
+  .modal.open{display:flex}
+  .modal-inner{background:var(--panel);border:1px solid var(--border);border-radius:10px;
+    max-width:820px;width:100%;padding:22px 24px;max-height:85vh;overflow-y:auto}
+  .modal h3{margin:0 0 4px;font-size:16px}
+  .close{float:right;cursor:pointer;color:var(--dim);font-size:20px;line-height:1;
+    background:none;border:none;padding:0}
+  .bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+  input[type=search]{flex:1;min-width:200px;background:var(--panel);border:1px solid var(--border);
+    border-radius:6px;padding:8px 12px;color:var(--text);font-size:14px;outline:none}
+  input[type=search]:focus{border-color:var(--accent)}
+  button.filter{background:var(--panel);border:1px solid var(--border);border-radius:6px;
+    color:var(--dim);padding:6px 12px;font-size:12px;cursor:pointer;font-family:var(--mono)}
+  button.filter.on{border-color:var(--accent);color:var(--accent);background:rgba(88,166,255,.1)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:22px}
+  .stat{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
+  .stat .n{font-size:20px;font-weight:600;font-family:var(--mono);color:var(--accent)}
+  .stat .l{font-size:11px;color:var(--dim)}
+  footer{border-top:1px solid var(--border);padding:18px 24px;color:#484f58;font-size:11px;
+    text-align:center;margin-top:40px}
+  @media(max-width:600px){main{padding:16px}header{padding:16px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>新聞 → 宏觀經濟傳導圖</h1>
+  <div class="sub">
+    <span class="badge" id="genAt">—</span>
+    <span class="badge">傳導圖資料 2026-09-05</span>
+    <span class="badge">lo2cin4.com /macro-causal-circuit</span>
+  </div>
+</header>
+<main>
+  <div class="notice">
+    <b>研究方向工具，不構成投資建議。</b>
+    每條邊都有成立條件；箭頭只代表方向，不代表必然發生。
+    新聞由 server 實時接收，經關鍵詞評分配對 53 個情境；分數為啟發式，非語義理解。
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="bar">
+    <input type="search" id="q" placeholder="搜尋新聞內容 / 情境名稱…">
+  </div>
+  <div class="bar" id="filters"></div>
+
+  <div id="list"></div>
+</main>
+
+<div class="modal" id="modal">
+  <div class="modal-inner" id="modalInner"></div>
+</div>
+
+<footer>
+  新聞來源：jin10 / financialjuice / fx678 / fx168 ·
+  傳導圖：lo2cin4 宏觀經濟傳導圖（AI 主力完成）·
+  此頁為靜態快照，非即時。
+</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+let SNAP=null, NODES=null, EDGES=null, SCEN=null;
+let curFilter=null, curQ='';
+
+const nodeLabel = id => (NODES[id] && NODES[id].label) || id;
+
+async function boot(){
+  const [snap, nodes, edges, scen] = await Promise.all([
+    fetch('data/snapshot.json').then(r=>r.json()),
+    fetch('data/nodes.json').then(r=>r.json()),
+    fetch('data/edges.json').then(r=>r.json()),
+    fetch('data/scenarios.json').then(r=>r.json()),
+  ]);
+  SNAP=snap;
+  NODES=Object.fromEntries(nodes.map(n=>[n.id,n]));
+  EDGES=Object.fromEntries(edges.map(e=>[e.id,e]));
+  SCEN=scen;
+  const tz = snap.timezone === 'Asia/Hong_Kong' ? 'HKT' : 'UTC';
+  $('#genAt').textContent = '資料時間 ' + (snap.generated_at||'').replace('T',' ').slice(0,16) + ' ' + tz;
+  renderStats();
+  renderFilters();
+  renderList();
+  $('#q').addEventListener('input', e=>{curQ=e.target.value.trim().toLowerCase();renderList();});
+}
+
+function renderStats(){
+  const s=SNAP;
+  const secSet=new Set();
+  s.items.forEach(i=>i.matches.forEach(m=>secSet.add(m.scenario)));
+  $('#stats').innerHTML = `
+    <div class="stat"><div class="n">${s.total_items.toLocaleString()}</div><div class="l">24 小時新聞總數</div></div>
+    <div class="stat"><div class="n">${s.matched_items}</div><div class="l">命中新聞數</div></div>
+    <div class="stat"><div class="n">${s.total_items?Math.round(s.matched_items/s.total_items*1000)/10:0}%</div><div class="l">配對率</div></div>
+    <div class="stat"><div class="n">${secSet.size}</div><div class="l">命中情境數</div></div>`;
+}
+
+function renderFilters(){
+  const counts={};
+  SNAP.items.forEach(it=>it.matches.forEach(m=>{counts[m.scenario]=(counts[m.scenario]||0)+1}));
+  const arr=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+  $('#filters').innerHTML = `<button class="filter on" data-k="">全部 (${SNAP.matched_items})</button>` +
+    arr.map(([k,v])=>{
+      const t=(SCEN[k]&&SCEN[k].label)||k;
+      return `<button class="filter" data-k="${esc(k)}">${esc(t)} (${v})</button>`;
+    }).join('');
+  $('#filters').querySelectorAll('button').forEach(b=>{
+    b.addEventListener('click',()=>{
+      $('#filters').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+      b.classList.add('on');
+      curFilter=b.dataset.k||null;
+      renderList();
+    });
+  });
+}
+
+function renderList(){
+  const items = SNAP.items.filter(it=>{
+    if(curFilter && !it.matches.some(m=>m.scenario===curFilter)) return false;
+    if(curQ){
+      const hay = (it.content||'').toLowerCase() + ' ' +
+        it.matches.map(m=>m.scenario+' '+(m.topic||'')+' '+((SCEN[m.scenario]||{}).label||'')).join(' ').toLowerCase();
+      if(!hay.includes(curQ)) return false;
+    }
+    return true;
+  });
+  const shown = items.slice(0,300);
+  const more = items.length > shown.length
+    ? `<p style="color:#8b949e">顯示 ${shown.length} / 共 ${items.length} 條（已截斷）</p>` : '';
+  $('#list').innerHTML = (shown.map(it=>card(it)).join('') ||
+    '<p style="color:#8b949e">無符合條件的結果。</p>') + more;
+  document.querySelectorAll('.scen').forEach(el=>{
+    el.addEventListener('click',()=>openModal(el.dataset.scen, el.closest('.card').dataset.id));
+  });
+}
+
+function card(it){
+  const ms = it.matches.map(m=>
+    `<span class="scen" data-scen="${esc(m.scenario)}">${esc(m.topic||m.scenario)} <span class="s">score ${m.score}</span></span>
+     <div class="hits">命中：${esc((m.hits||[]).join('、'))}</div>`).join('');
+  return `<div class="card" data-id="${esc(it.id)}">
+    <div class="meta">
+      <span class="src">${esc(it.source)}</span>
+      <span>${esc(it.pub_time)}</span>
+      ${it.forward_looking?'<span style="color:#d29922">⚠ 前瞻語</span>':''}
+      <span style="color:#484f58">${esc(it.id.slice(0,14))}…</span>
+    </div>
+    <div class="txt">${esc(it.content)}</div>
+    ${ms}
+  </div>`;
+}
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function openModal(scenario, itemId){
+  const sc=SCEN[scenario];
+  const it=SNAP.items.find(x=>x.id===itemId);
+  const matched = it.matches.find(m=>m.scenario===scenario);
+  const edgeIds = (sc&&sc.edgeIds)||[];
+  const edges = edgeIds.map(id=>EDGES[id]).filter(Boolean);
+  // 只顯示 wave 0-2 主幹
+  const main = edges.filter(e=>e.wave<=2).slice(0,14);
+  const m = matched||{};
+
+  const rows = main.map(e=>{
+    const s=nodeLabel(e.source), t=nodeLabel(e.target);
+    const arrow = e.direction==='up' ? '<span class="arrow-up">↑</span>' : '<span class="arrow-down">↓</span>';
+    const cond = (e.conditions||[]).slice(0,1).map(c=>`<span class="cond">⚠ 條件：${esc(c)}</span>`).join('');
+    const refs = (e.refs||[]).slice(0,2).map(r=>`<span class="ref">${esc(r)}</span>`).join(' ');
+    return `<li><span class="w">w${e.wave}</span>${esc(s)} ${arrow} ${esc(t)}${cond}${refs?`<span class="ref"> ｜ ${refs}</span>`:''}</li>`;
+  }).join('');
+
+  $('#modalInner').innerHTML = `
+    <button class="close" onclick="document.getElementById('modal').classList.remove('open')">×</button>
+    <h3>${esc((sc&&sc.label)||scenario)}</h3>
+    <div style="font-family:var(--mono);font-size:11px;color:#8b949e;margin-bottom:14px">
+      ${scenario} · 家族 ${esc((sc&&sc.family)||'—')} · ${edgeIds.length} 條邊 · 命中分數 ${m.score||'—'}
+      ${m.hits?(' · 命中詞：'+esc(m.hits.join('、'))):''}
+    </div>
+    <div style="font-size:13px;color:#8b949e;margin-bottom:8px">新聞：</div>
+    <div style="font-size:13px;margin-bottom:18px">${esc(it.content)}</div>
+    <div style="font-size:13px;color:#8b949e;margin-bottom:8px">主幹路徑（wave 0–2）：</div>
+    <ul class="chain">${rows||'<li style="color:#8b949e">此情境無 edge 資料</li>'}</ul>
+    <div style="margin-top:18px;font-size:11px;color:#484f58">
+      共 ${edges.length} 條邊，此處只列 wave 0–2 主幹。每條邊均有成立條件，箭頭不代表必然發生。
+    </div>`;
+  $('#modal').classList.add('open');
+}
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')e.target.classList.remove('open')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#modal').classList.remove('open')});
+
+boot().catch(e=>{
+  document.body.innerHTML='<pre style="padding:24px;color:#f85149">載入失敗：'+esc(String(e))+'</pre>';
+});
+</script>
+</body>
+</html>
