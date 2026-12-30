@@ -71,6 +71,18 @@
   .stat{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
   .stat .n{font-size:20px;font-weight:600;font-family:var(--mono);color:var(--accent)}
   .stat .l{font-size:11px;color:var(--dim)}
+  .prods{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .prod{font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:4px;
+    border:1px solid var(--border);background:var(--panel2);color:var(--dim)}
+  .prod.up{border-color:#2ea04366;color:#7ee787}
+  .prod.down{border-color:#f8514966;color:#ff7b72}
+  .prod-label{font-size:11px;color:#484f58;margin-top:8px}
+  .prod-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+  .prod-table th{text-align:left;color:#484f58;font-weight:400;font-size:10px;
+    padding:3px 6px;border-bottom:1px solid var(--border)}
+  .prod-table td{padding:5px 6px;border-bottom:1px solid #30363d44;vertical-align:top}
+  .prod-table .dir{font-family:var(--mono);white-space:nowrap}
+  .happened{color:#7ee787;font-size:11px;margin-top:6px}
   footer{border-top:1px solid var(--border);padding:18px 24px;color:#484f58;font-size:11px;
     text-align:center;margin-top:40px}
   @media(max-width:600px){main{padding:16px}header{padding:16px}}
@@ -114,22 +126,24 @@
 
 <script>
 const $ = s => document.querySelector(s);
-let SNAP=null, NODES=null, EDGES=null, SCEN=null;
+let SNAP=null, NODES=null, EDGES=null, SCEN=null, IMPACTS=null;
 let curFilter=null, curQ='';
 
 const nodeLabel = id => (NODES[id] && NODES[id].label) || id;
 
 async function boot(){
-  const [snap, nodes, edges, scen] = await Promise.all([
+  const [snap, nodes, edges, scen, impacts] = await Promise.all([
     fetch('data/snapshot.json').then(r=>r.json()),
     fetch('data/nodes.json').then(r=>r.json()),
     fetch('data/edges.json').then(r=>r.json()),
     fetch('data/scenarios.json').then(r=>r.json()),
+    fetch('data/impacts.json').then(r=>r.json()).catch(()=>({})),
   ]);
   SNAP=snap;
   NODES=Object.fromEntries(nodes.map(n=>[n.id,n]));
   EDGES=Object.fromEntries(edges.map(e=>[e.id,e]));
   SCEN=scen;
+  IMPACTS=impacts||{};
   const tz = snap.timezone === 'Asia/Hong_Kong' ? 'HKT' : 'UTC';
   $('#genAt').textContent = '資料時間 ' + (snap.generated_at||'').replace('T',' ').slice(0,16) + ' ' + tz;
   renderStats();
@@ -192,6 +206,21 @@ function card(it){
   const ms = it.matches.map(m=>
     `<span class="scen" data-scen="${esc(m.scenario)}">${esc(m.topic||m.scenario)} <span class="s">score ${m.score}</span></span>
      <div class="hits">命中：${esc((m.hits||[]).join('、'))}</div>`).join('');
+  // 產品影響：取每個命中情境最短路徑的產品（最多 6 個），標方向
+  const ps = [];
+  const seen = new Set();
+  it.matches.forEach(m=>{
+    ((IMPACTS[m.scenario]||{}).products||[]).slice(0,6).forEach(p=>{
+      if(!seen.has(p.node)){ seen.add(p.node); ps.push(p); }
+    });
+  });
+  const dirOf = p => p.direction==='up' ? {cls:'up', txt:'↑'} : p.direction==='down' ? {cls:'down', txt:'↓'} : {cls:'', txt:'—'};
+  const prodHtml = ps.length ? `<div class="prod-label">可能影響產品（條件式推論）：</div>
+    <div class="prods">${ps.slice(0,10).map(p=>{
+      const d=dirOf(p);
+      return `<span class="prod ${d.cls}" title="${esc(String(p.hops))} 步">${esc(p.label)} ${d.txt}</span>`;
+    }).join('')}</div>` : '';
+  const happened = it.impact ? `<div class="happened">來源標註影響：${esc(it.impact)}</div>` : '';
   return `<div class="card" data-id="${esc(it.id)}">
     <div class="meta">
       <span class="src">${esc(it.source)}</span>
@@ -200,7 +229,9 @@ function card(it){
       <span style="color:#484f58">${esc(it.id.slice(0,14))}…</span>
     </div>
     <div class="txt">${esc(it.content)}</div>
+    ${happened}
     ${ms}
+    ${prodHtml}
   </div>`;
 }
 
@@ -224,17 +255,49 @@ function openModal(scenario, itemId){
     return `<li><span class="w">w${e.wave}</span>${esc(s)} ${arrow} ${esc(t)}${cond}${refs?`<span class="ref"> ｜ ${refs}</span>`:''}</li>`;
   }).join('');
 
+  // 產品影響表：由 impacts.json 拎此情境可到達的產品
+  const prods = ((IMPACTS[scenario]||{}).products)||[];
+  const prodRows = prods.slice(0,20).map(p=>{
+    const dir = p.direction==='up'
+      ? '<span class="arrow-up">↑ 上升</span>'
+      : p.direction==='down' ? '<span class="arrow-down">↓ 下降</span>'
+      : '<span style="color:#8b949e">— 源頭節點</span>';
+    const pathLabels = (p.path||[]).map(id=>EDGES[id]).filter(Boolean).map(e=>
+      `${nodeLabel(e.source)}→${nodeLabel(e.target)}`).join(' ／ ');
+    const conds = (p.path||[]).map(id=>EDGES[id]).filter(Boolean)
+      .flatMap(e=>(e.conditions||[]).slice(0,1)).slice(0,1);
+    return `<tr>
+      <td>${esc(p.label)}</td>
+      <td class="dir">${dir}</td>
+      <td>${p.hops} 步</td>
+      <td style="color:#8b949e">${esc(pathLabels)}${conds.length?`<span class="cond">⚠ ${esc(conds[0])}</span>`:''}</td>
+    </tr>`;
+  }).join('');
+  const prodBlock = prods.length ? `
+    <div style="font-size:13px;color:#8b949e;margin:18px 0 4px">可能影響的產品 / 資產（條件式推論，非必然）：</div>
+    <table class="prod-table">
+      <thead><tr><th>產品</th><th>方向</th><th>距離</th><th>傳導路徑</th></tr></thead>
+      <tbody>${prodRows}</tbody>
+    </table>` : '';
+  const happenedBlock = it.impact
+    ? `<div class="happened" style="margin-top:14px">來源標註「已發生」影響：${esc(it.impact)}</div>` : '';
+  const fwdNote = it.forward_looking
+    ? '<div style="color:#d29922;font-size:11px;margin-top:10px">⚠ 此新聞含前瞻／預期語，屬「可能」而非「已發生」。</div>' : '';
+
   $('#modalInner').innerHTML = `
     <button class="close" onclick="document.getElementById('modal').classList.remove('open')">×</button>
     <h3>${esc((sc&&sc.label)||scenario)}</h3>
     <div style="font-family:var(--mono);font-size:11px;color:#8b949e;margin-bottom:14px">
-      ${scenario} · 家族 ${esc((sc&&sc.family)||'—')} · ${edgeIds.length} 條邊 · 命中分數 ${m.score||'—'}
+      ${esc(scenario)} · 家族 ${esc((sc&&sc.family)||'—')} · ${edgeIds.length} 條邊 · 命中分數 ${esc(String(m.score||'—'))}
       ${m.hits?(' · 命中詞：'+esc(m.hits.join('、'))):''}
     </div>
     <div style="font-size:13px;color:#8b949e;margin-bottom:8px">新聞：</div>
     <div style="font-size:13px;margin-bottom:18px">${esc(it.content)}</div>
     <div style="font-size:13px;color:#8b949e;margin-bottom:8px">主幹路徑（wave 0–2）：</div>
     <ul class="chain">${rows||'<li style="color:#8b949e">此情境無 edge 資料</li>'}</ul>
+    ${prodBlock}
+    ${happenedBlock}
+    ${fwdNote}
     <div style="margin-top:18px;font-size:11px;color:#484f58">
       共 ${edges.length} 條邊，此處只列 wave 0–2 主幹。每條邊均有成立條件，箭頭不代表必然發生。
     </div>`;
