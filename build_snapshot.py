@@ -25,6 +25,9 @@ import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 
+import quote_fetch as qf
+import quote_map as qm
+
 SITE_DIR = os.path.dirname(os.path.abspath(__file__))
 SERVER_DIR = os.path.join(os.path.dirname(SITE_DIR), "server_package")
 DB_PATH = os.path.join(SERVER_DIR, "flash.db")
@@ -153,10 +156,53 @@ def build_impacts(nodes, edges, scenarios):
     return impacts
 
 
+def parse_pub_ts(pub_time):
+    """flash.db 的 pub_time 係 HKT 字串 -> epoch seconds。"""
+    try:
+        return int(datetime.strptime(pub_time[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=CST).timestamp())
+    except Exception:
+        return None
+
+
+def build_quotes(items, impacts):
+    """每條新聞加入 quotes: 該新聞影響到的黃金/外匯（或推論會影響）的前後 5 分鐘報價。"""
+    stats = {"items_with_quotes": 0, "targets_ok": 0, "targets_missing": 0}
+    for it in items:
+        scenarios = [m["scenario"] for m in it.get("matches", [])]
+        areas = set()
+        for sk in scenarios:
+            for p in (impacts.get(sk) or {}).get("products", []):
+                if p.get("area") in ("gold", "fx"):
+                    areas.add(p["area"])
+        targets = qm.quote_targets(it.get("content") or "", areas)
+        pub_ts = parse_pub_ts(it.get("pub_time"))
+        if not targets or not pub_ts:
+            continue
+        quotes = []
+        for sym, label, area, source, basis in targets:
+            bars = qf.get_bars(source, sym, pub_ts - 3600, pub_ts + 3600)
+            w = qf.quote_window(bars, pub_ts)
+            if not w:
+                stats["targets_missing"] += 1
+                continue
+            stats["targets_ok"] += 1
+            quotes.append({
+                "symbol": sym, "label": label, "area": area, "source": source,
+                "basis": basis, "before": w["before"], "after": w["after"],
+                "change": w["change"], "change_pct": w["change_pct"],
+                "window_min": w["window_min"],
+            })
+        if quotes:
+            it["quotes"] = quotes
+            stats["items_with_quotes"] += 1
+    return stats
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--deploy", action="store_true")
     ap.add_argument("--hours", type=int, default=HOURS)
+    ap.add_argument("--no-quotes", action="store_true", help="略過前後 5 分鐘報價（快啲）")
     args = ap.parse_args()
 
     sys.path.insert(0, SERVER_DIR)
@@ -207,6 +253,22 @@ def main():
     impacts = build_impacts(nodes, edges, scenarios)
     with open(os.path.join(DATA_DIR, "impacts.json"), "w", encoding="utf-8") as f:
         json.dump(impacts, f, ensure_ascii=False, separators=(",", ":"))
+
+    qstats = {"items_with_quotes": 0, "targets_ok": 0, "targets_missing": 0}
+    if args.no_quotes:
+        print("quotes: skipped (--no-quotes)")
+    else:
+        try:
+            qstats = build_quotes(items, impacts)
+        except Exception as e:  # 報價失敗唔可以令 build 死
+            print("quotes: ERROR %s" % e)
+    # 報價係事後補上，要再寫一次 snapshot（--no-quotes 都寫 0 值，避免下游 undefined）
+    snapshot["quotes_summary"] = qstats
+    with open(os.path.join(DATA_DIR, "snapshot.json"), "w", encoding="utf-8") as f:
+        json.dump(snapshot, f, ensure_ascii=False, separators=(",", ":"))
+    if not args.no_quotes:
+        print("quotes: items_with_quotes=%d targets_ok=%d targets_missing=%d"
+              % (qstats["items_with_quotes"], qstats["targets_ok"], qstats["targets_missing"]))
 
     print("generated_at=%s total=%d matched=%d scenarios_with_products=%d"
           % (snapshot["generated_at"], total, len(items),

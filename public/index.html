@@ -83,6 +83,16 @@
   .prod-table td{padding:5px 6px;border-bottom:1px solid #30363d44;vertical-align:top}
   .prod-table .dir{font-family:var(--mono);white-space:nowrap}
   .happened{color:#7ee787;font-size:11px;margin-top:6px}
+  .quotes{margin-top:10px;border:1px solid #30363d;border-radius:6px;background:#0f141a;padding:8px 10px}
+  .quotes .qh{font-size:10px;color:#484f58;font-family:var(--mono);margin-bottom:4px}
+  .quotes table{width:100%;border-collapse:collapse;font-size:11px;font-family:var(--mono)}
+  .quotes td{padding:2px 4px;border-bottom:1px solid #30363d33;white-space:nowrap}
+  .quotes td.lbl{white-space:normal;color:#8b949e}
+  .quotes .up{color:#3fb950}
+  .quotes .down{color:#f85149}
+  .quotes .flat{color:#8b949e}
+  .quotes .tag{font-size:9px;color:#484f58;border:1px solid #30363d;border-radius:3px;padding:0 3px;margin-left:4px}
+  .quotes .note{font-size:10px;color:#484f58;margin-top:4px}
   footer{border-top:1px solid var(--border);padding:18px 24px;color:#484f58;font-size:11px;
     text-align:center;margin-top:40px}
   @media(max-width:600px){main{padding:16px}header{padding:16px}}
@@ -221,6 +231,7 @@ function card(it){
       return `<span class="prod ${d.cls}" title="${esc(String(p.hops))} 步">${esc(p.label)} ${d.txt}</span>`;
     }).join('')}</div>` : '';
   const happened = it.impact ? `<div class="happened">來源標註影響：${esc(it.impact)}</div>` : '';
+  const quotes = quotesHtml(it);
   return `<div class="card" data-id="${esc(it.id)}">
     <div class="meta">
       <span class="src">${esc(it.source)}</span>
@@ -231,7 +242,39 @@ function card(it){
     <div class="txt">${esc(it.content)}</div>
     ${happened}
     ${ms}
+    ${quotes}
     ${prodHtml}
+  </div>`;
+}
+
+function fmtPx(v){
+  if(v==null) return '—';
+  const a=Math.abs(v);
+  if(a>=1000) return v.toFixed(1);
+  if(a>=10) return v.toFixed(3);
+  return v.toFixed(5);
+}
+
+function quotesHtml(it){
+  const qs=it.quotes||[];
+  if(!qs.length) return '';
+  const rows=qs.map(q=>{
+    const pct=q.change_pct;
+    const cls = pct==null ? 'flat' : pct>0 ? 'up' : pct<0 ? 'down' : 'flat';
+    const arrow = pct==null ? '—' : pct>0 ? '▲' : pct<0 ? '▼' : '—';
+    const sign = pct==null ? '' : (pct>0?'+':'') + pct.toFixed(2) + '%';
+    const tag = q.basis==='content' ? '新聞提及' : '傳導推論';
+    return `<tr>
+      <td class="lbl">${esc(q.label)}<span class="tag">${tag}</span></td>
+      <td>${fmtPx(q.before)}</td>
+      <td>${fmtPx(q.after)}</td>
+      <td class="${cls}">${arrow} ${sign}</td>
+    </tr>`;
+  }).join('');
+  return `<div class="quotes">
+    <div class="qh">新聞前後 5 分鐘報價（前 = 新聞前最後一筆 1 分鐘收盤；後 = 新聞後第一筆）</div>
+    <table><tbody>${rows}</tbody></table>
+    <div class="note">黃金用 PAXG/USDT（代幣化黃金，非 XAUUSD 現貨價）；美元指數 DXY 作外匯代理。無數據時該行不顯示。</div>
   </div>`;
 }
 

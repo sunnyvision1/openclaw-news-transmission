@@ -3,4 +3,5 @@ node_modules/
 __pycache__/
 *.pyc
 .vercel/
+.quote_cache/
 .DS_Store
